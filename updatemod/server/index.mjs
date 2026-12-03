@@ -252,6 +252,8 @@ async function handleApi(req, res, url) {
     const config = body.config ? await saveConfig(body.config) : await loadConfig()
     const modIds = Array.isArray(body.modIds) ? body.modIds : []
     const dryRun = body.dryRun === true
+    // 仅复制：真的搬文件，但不跑上传脚本（用来先验证复制结果）
+    const copyOnly = body.copyOnly === true
 
     res.writeHead(200, {
       'Content-Type': 'text/event-stream; charset=utf-8',
@@ -266,7 +268,7 @@ async function handleApi(req, res, url) {
       if (!res.writableEnded) closed = true
     })
 
-    const gen = runUpdate({ config, modIds, dryRun })
+    const gen = runUpdate({ config, modIds, dryRun, copyOnly })
     try {
       for (;;) {
         const { value, done } = await gen.next()

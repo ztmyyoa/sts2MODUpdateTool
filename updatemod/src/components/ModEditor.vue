@@ -17,6 +17,7 @@ const props = defineProps<{ mod: ModConfig; global: GlobalConfig }>()
 const emit = defineEmits<{
   (e: 'remove'): void
   (e: 'update-mod'): void
+  (e: 'copy-mod'): void
   (e: 'duplicate'): void
 }>()
 
@@ -201,6 +202,7 @@ function removeTarget(index: number) {
       </label>
       <span class="grow" />
       <button class="btn btn-sm btn-primary" title="只更新这一个 MOD" @click="emit('update-mod')">更新此 MOD</button>
+      <button class="btn btn-sm" title="只把文件复制到目标目录，不执行上传脚本" @click="emit('copy-mod')">仅复制</button>
       <button class="btn btn-sm" title="复制一份配置（不动磁盘文件）" @click="emit('duplicate')">复制</button>
       <button class="btn btn-sm btn-danger" title="删除这个 MOD 的配置" @click="emit('remove')">删除</button>
     </header>

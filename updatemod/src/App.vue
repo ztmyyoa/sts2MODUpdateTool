@@ -216,7 +216,7 @@ async function save() {
 
 /* ---------------- 更新 ---------------- */
 
-async function startUpdate(ids: string[] = [], dryRun = false) {
+async function startUpdate(ids: string[] = [], dryRun = false, copyOnly = false) {
   if (!config.value || running.value) return
   running.value = true
   logOpen.value = true
@@ -227,7 +227,8 @@ async function startUpdate(ids: string[] = [], dryRun = false) {
     ? config.value.mods.filter((mod) => ids.includes(mod.id)).map((mod) => mod.name).join('、')
     : '全部启用的 MOD'
 
-  log('step', '开始', `${dryRun ? '试运行' : '开始更新'}：${targetNames}`)
+  const modeName = dryRun ? '试运行' : copyOnly ? '仅复制（不执行脚本）' : '开始更新'
+  log('step', '开始', `${modeName}：${targetNames}`)
 
   // 运行前先保存，避免后端用的是旧配置
   try {
@@ -243,6 +244,7 @@ async function startUpdate(ids: string[] = [], dryRun = false) {
       config: config.value,
       modIds: ids,
       dryRun,
+      copyOnly,
       signal: controller.signal,
       onEvent: (event) => {
         logs.value.push(event)
@@ -256,7 +258,10 @@ async function startUpdate(ids: string[] = [], dryRun = false) {
     })
     const failed = (totals.failed ?? 0) + (totals.scriptFailed ?? 0)
     if (dryRun) showToast('试运行结束，详见日志')
-    else if (failed) showToast(`更新结束，有 ${failed} 处失败，请看日志`, true)
+    else if (copyOnly) {
+      if (failed) showToast(`仅复制结束，有 ${failed} 处失败，请看日志`, true)
+      else showToast(`仅复制完成：${totals.copied ?? 0} 个文件已就位（脚本未执行）`)
+    } else if (failed) showToast(`更新结束，有 ${failed} 处失败，请看日志`, true)
     else showToast('更新完成')
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
@@ -408,6 +413,14 @@ onBeforeUnmount(() => {
       <button class="btn btn-sm" :disabled="running || !config" title="只打印计划，不复制、不执行脚本" @click="startUpdate([], true)">
         试运行
       </button>
+      <button
+        class="btn btn-sm"
+        :disabled="running || !config"
+        title="真的复制文件到目标目录，但不执行上传脚本（用来测试复制结果）"
+        @click="startUpdate([], false, true)"
+      >
+        仅复制
+      </button>
       <button class="btn btn-primary" :disabled="running || !config" @click="startUpdate()">
         <span v-if="running" class="spinner" />
         <span v-else>一键更新</span>
@@ -448,6 +461,7 @@ onBeforeUnmount(() => {
         @remove="removeMod(selectedMod.id)"
         @duplicate="duplicateMod"
         @update-mod="startUpdate([selectedMod.id])"
+        @copy-mod="startUpdate([selectedMod.id], false, true)"
       />
 
       <div v-else-if="!loading" class="empty">

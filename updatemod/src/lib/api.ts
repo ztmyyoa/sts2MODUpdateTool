@@ -82,6 +82,8 @@ export interface RunUpdateOptions {
   config?: AppConfig
   modIds?: string[]
   dryRun?: boolean
+  /** 只复制文件，不执行上传脚本 */
+  copyOnly?: boolean
   signal?: AbortSignal
   onEvent: (event: LogEvent) => void
 }
@@ -99,6 +101,7 @@ export async function runUpdate(options: RunUpdateOptions): Promise<Record<strin
       config: options.config,
       modIds: options.modIds ?? [],
       dryRun: options.dryRun === true,
+      copyOnly: options.copyOnly === true,
     }),
   })
 

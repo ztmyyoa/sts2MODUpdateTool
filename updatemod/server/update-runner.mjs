@@ -10,6 +10,7 @@
  *   4. 输出汇总
  *
  * 试运行（dryRun）只打印将要做什么，不动任何文件、不执行脚本。
+ * 仅复制（copyOnly）真的复制文件，但不执行 .bat 上传脚本，用来先验证复制是否正确。
  */
 import { copyFile, mkdir, readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
@@ -284,13 +285,13 @@ async function* runScript({ script, cwd, timeoutMs, scope, preAnnounced = false 
 }
 
 /** 主流程：执行一次更新，逐条 yield 日志（内部实现，对外由 runUpdate 包一层打码） */
-async function* runUpdateInner({ config, modIds, dryRun = false, phoneScripts }) {
+async function* runUpdateInner({ config, modIds, dryRun = false, copyOnly = false, phoneScripts }) {
   const timeoutMs = Number(config?.global?.scriptTimeoutMs) || 600000
   const picked = Array.isArray(modIds) && modIds.length
     ? config.mods.filter((m) => modIds.includes(m.id))
     : config.mods.filter((m) => m.enabled !== false)
 
-  const totals = { copied: 0, skipped: 0, failed: 0, scripts: 0, scriptFailed: 0 }
+  const totals = { copied: 0, skipped: 0, failed: 0, scripts: 0, scriptFailed: 0, scriptsSkipped: 0 }
 
   if (!picked.length) {
     yield ev('warn', '总览', '没有需要更新的 MOD（未勾选任何启用项）。')
@@ -298,7 +299,8 @@ async function* runUpdateInner({ config, modIds, dryRun = false, phoneScripts })
     return totals
   }
 
-  yield ev('step', '总览', `${dryRun ? '【试运行】' : ''}开始更新 ${picked.length} 个 MOD：${picked.map((m) => m.name).join('、')}`)
+  const modeTag = dryRun ? '【试运行】' : copyOnly ? '【仅复制·不执行脚本】' : ''
+  yield ev('step', '总览', `${modeTag}开始更新 ${picked.length} 个 MOD：${picked.map((m) => m.name).join('、')}`)
 
   for (const mod of picked) {
     const mScope = mod.name
@@ -413,6 +415,12 @@ async function* runUpdateInner({ config, modIds, dryRun = false, phoneScripts })
 
       // ---- 执行该目标的脚本 ----
       if (target.script) {
+        // 仅复制模式：文件搬完就停，上传和 git push 都不碰
+        if (copyOnly) {
+          yield ev('info', tScope, `仅复制模式：跳过脚本 ${path.basename(target.script)}（不会上传，也不会 git push）。`)
+          totals.scriptsSkipped++
+          continue
+        }
         if (!(await exists(target.script))) {
           yield ev('error', tScope, `脚本不存在：${target.script}`)
           totals.scriptFailed++
@@ -461,7 +469,8 @@ async function* runUpdateInner({ config, modIds, dryRun = false, phoneScripts })
     }
   }
 
-  const summary = `完成：复制 ${totals.copied} 个文件，跳过 ${totals.skipped} 个，失败 ${totals.failed} 个；脚本成功 ${totals.scripts} 个，失败 ${totals.scriptFailed} 个。`
+  const tail = copyOnly ? `；按“仅复制”模式跳过了 ${totals.scriptsSkipped} 个脚本` : `；脚本成功 ${totals.scripts} 个，失败 ${totals.scriptFailed} 个`
+  const summary = `完成：复制 ${totals.copied} 个文件，跳过 ${totals.skipped} 个，失败 ${totals.failed} 个${tail}。`
   yield ev(totals.failed || totals.scriptFailed ? 'warn' : 'ok', '总览', summary)
   yield ev('done', '总览', JSON.stringify(totals))
   return totals
