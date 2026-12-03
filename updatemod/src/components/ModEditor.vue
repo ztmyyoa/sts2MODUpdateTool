@@ -349,6 +349,26 @@ function removeTarget(index: number) {
         <p class="field-hint">
           每个目标 = 一个文件夹 + 可选的一个 .bat。复制完成后会按顺序执行该目标的脚本（比如上传 Steam / push GitHub）。
         </p>
+
+        <!-- 创意工坊本地目录：不跑脚本，纯粹为了进游戏测试 -->
+        <div class="workshop-box">
+          <label class="check-line">
+            <input
+              type="checkbox"
+              :checked="mod.copyToWorkshop !== false"
+              @change="mod.copyToWorkshop = ($event.target as HTMLInputElement).checked"
+            />
+            <span>顺便把 DLL + JSON 复制到创意工坊目录（进游戏测试用）</span>
+          </label>
+          <PathInput
+            v-model="mod.workshopDir"
+            label="创意工坊目录"
+            :placeholder="mod.pckSourceDir || global.workshopDir || '例如 D:\\steam\\steamapps\\workshop\\content\\2868840\\1234567890'"
+            hint="留空就用上面的 PCK 来源目录；这一站只复制 DLL 和 JSON，不执行任何脚本"
+            :disabled="mod.copyToWorkshop === false"
+          />
+        </div>
+
         <TargetRow
           v-for="(target, index) in mod.targets"
           :key="target.id"
@@ -497,6 +517,32 @@ function removeTarget(index: number) {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* 创意工坊目录那一块：视觉上比“目标”弱一档 */
+.workshop-box {
+  background: var(--bg-panel);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin-bottom: 6px;
+}
+
+.workshop-box .check-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text);
+  cursor: pointer;
+  margin-bottom: 10px;
+}
+
+.workshop-box .check-line input {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .scan-list {

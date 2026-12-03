@@ -36,6 +36,10 @@ export interface ModConfig {
   pckFiles: string[]
   jsonPath: string
   jsonName: string
+  /** 顺便把 DLL / JSON 复制到创意工坊本地目录（进游戏测试用） */
+  copyToWorkshop: boolean
+  /** 创意工坊本地目录；留空则用 pckSourceDir */
+  workshopDir: string
   targets: TargetConfig[]
   notes: string
 }
@@ -112,4 +116,5 @@ export interface UpdateTotals {
   failed: number
   scripts: number
   scriptFailed: number
+  scriptsSkipped: number
 }

@@ -97,6 +97,9 @@ function normalizeMod(raw = {}) {
       : [],
     jsonPath: str(raw.jsonPath),
     jsonName: str(raw.jsonName),
+    // 默认开：顺手把 DLL / JSON 放到创意工坊目录，进游戏就能测；不需要的在界面上取消
+    copyToWorkshop: raw.copyToWorkshop !== false,
+    workshopDir: str(raw.workshopDir),
     targets: Array.isArray(raw.targets) ? raw.targets.map(normalizeTarget) : [],
     notes: str(raw.notes),
   }

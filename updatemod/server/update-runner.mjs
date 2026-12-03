@@ -284,6 +284,29 @@ async function* runScript({ script, cwd, timeoutMs, scope, preAnnounced = false 
   return { code: exitCode }
 }
 
+/** 复制一个文件：试运行只报计划，源与目标相同就跳过，真的复制就写盘 */
+async function* copyOne(job, scope, dryRun, totals) {
+  if (samePath(job.from, job.to)) {
+    yield ev('info', scope, `${job.kind} 源与目标相同，跳过：${job.to}`)
+    totals.skipped++
+    return
+  }
+  if (dryRun) {
+    yield ev('plan', scope, `将复制 ${job.kind}：${job.from} → ${job.to}`)
+    totals.copied++
+    return
+  }
+  try {
+    await mkdir(path.dirname(job.to), { recursive: true })
+    await copyFile(job.from, job.to)
+    yield ev('ok', scope, `${job.kind} 已复制：${path.basename(job.to)}（${humanSize(await sizeOf(job.to))}）`)
+    totals.copied++
+  } catch (err) {
+    yield ev('error', scope, `${job.kind} 复制失败：${job.from} → ${job.to}\n${err.message}`)
+    totals.failed++
+  }
+}
+
 /** 主流程：执行一次更新，逐条 yield 日志（内部实现，对外由 runUpdate 包一层打码） */
 async function* runUpdateInner({ config, modIds, dryRun = false, copyOnly = false, phoneScripts }) {
   const timeoutMs = Number(config?.global?.scriptTimeoutMs) || 600000
@@ -361,8 +384,8 @@ async function* runUpdateInner({ config, modIds, dryRun = false, copyOnly = fals
     // ---- 4. 逐目标复制 + 执行脚本 ----
     const targets = (mod.targets || []).filter((t) => t.enabled !== false)
     if (!targets.length) {
+      // 不直接结束：后面可能还有“工坊目录”这一站要复制
       yield ev('warn', mScope, '没有启用的目标目录。')
-      continue
     }
 
     for (const target of targets) {
@@ -392,25 +415,7 @@ async function* runUpdateInner({ config, modIds, dryRun = false, copyOnly = fals
       }
 
       for (const job of jobs) {
-        if (samePath(job.from, job.to)) {
-          yield ev('info', tScope, `${job.kind} 源与目标相同，跳过：${job.to}`)
-          totals.skipped++
-          continue
-        }
-        if (dryRun) {
-          yield ev('plan', tScope, `将复制 ${job.kind}：${job.from} → ${job.to}`)
-          totals.copied++
-          continue
-        }
-        try {
-          await mkdir(path.dirname(job.to), { recursive: true })
-          await copyFile(job.from, job.to)
-          yield ev('ok', tScope, `${job.kind} 已复制：${path.basename(job.to)}（${humanSize(await sizeOf(job.to))}）`)
-          totals.copied++
-        } catch (err) {
-          yield ev('error', tScope, `${job.kind} 复制失败：${job.from} → ${job.to}\n${err.message}`)
-          totals.failed++
-        }
+        yield* copyOne(job, tScope, dryRun, totals)
       }
 
       // ---- 执行该目标的脚本 ----
@@ -465,6 +470,35 @@ async function* runUpdateInner({ config, modIds, dryRun = false, copyOnly = fals
           yield ev('error', tScope, `脚本执行失败，退出码 ${result?.code ?? '未知'}。`)
           totals.scriptFailed++
         }
+      }
+    }
+
+    // ---- 5. 复制到创意工坊本地目录：DLL + JSON，进游戏就能测 ----
+    if (mod.copyToWorkshop !== false) {
+      const wScope = `${mod.name} / 工坊目录`
+      const wDir = (mod.workshopDir || mod.pckSourceDir || '').trim()
+      if (!wDir) {
+        yield ev('warn', wScope, '没有配置工坊目录（也没有 PCK 来源目录），跳过。')
+      } else if (!(await exists(wDir))) {
+        yield ev('warn', wScope, `工坊目录不存在：${wDir}，跳过。`)
+      } else {
+        yield ev('step', wScope, `复制 DLL / JSON 到工坊目录：${wDir}`)
+        let any = false
+        if (dllFrom) {
+          any = true
+          yield* copyOne(
+            { kind: 'DLL', from: dllFrom, to: path.join(wDir, path.basename(dllFrom)) },
+            wScope,
+            dryRun,
+            totals,
+          )
+        }
+        if (jsonFrom) {
+          any = true
+          const name = mod.jsonName || path.basename(jsonFrom)
+          yield* copyOne({ kind: 'JSON', from: jsonFrom, to: path.join(wDir, name) }, wScope, dryRun, totals)
+        }
+        if (!any) yield ev('info', wScope, '没有可复制的 DLL / JSON，跳过。')
       }
     }
   }

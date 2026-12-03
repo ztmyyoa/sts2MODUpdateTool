@@ -177,6 +177,9 @@ function create() {
     jsonPath: jsonPath.value.trim() || fill(tpl.jsonPath),
     jsonName: jsonPath.value.trim() ? baseName(jsonPath.value) : '',
     targets,
+    // 新建的 MOD 默认也把 DLL / JSON 放进工坊目录（留空 = 用 PCK 来源目录）
+    copyToWorkshop: true,
+    workshopDir: '',
     notes: '',
   }
   emit('create', mod)
